@@ -1,0 +1,45 @@
+name: Release helm-docs vendor tarball
+on:
+  push:
+    branches:
+    - main
+    paths:
+    - 'UPSTREAM_VERSION'
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Release helm-docs vendor tarball
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - id: upstream-version
+      run: |
+        echo upstream-version=$(cat UPSTREAM_VERSION) >> $GITHUB_OUTPUT
+        echo upstream-version-pep440=$(cat UPSTREAM_VERSION | cut -c2-) >> $GITHUB_OUTPUT
+    - uses: robinraju/release-downloader@v1
+      with:
+        repository: norwoodj/helm-docs
+        tag: ${{ steps.upstream-version.outputs.upstream-version }}
+        tarBall: true
+        extract: true
+    - run: mv norwoodj-helm-docs-* helm-docs-${{ steps.upstream-version.outputs.upstream-version-pep440 }}
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: helm-docs-${{ steps.upstream-version.outputs.upstream-version-pep440 }}/go.mod
+        check-latest: true
+    - name: Check Go version
+      run: go version
+    - working-directory: helm-docs-${{ steps.upstream-version.outputs.upstream-version-pep440 }}
+      run: GOWORK=off go mod vendor
+    - run: tar --create --auto-compress --file helm-docs-${{ steps.upstream-version.outputs.upstream-version-pep440 }}-deps.tar.gz helm-docs-${{ steps.upstream-version.outputs.upstream-version-pep440 }}/vendor
+    - uses: softprops/action-gh-release@v3
+      with:
+        draft: false
+        prerelease: false
+        name: helm-docs-${{ steps.upstream-version.outputs.upstream-version-pep440 }}
+        tag_name: ${{ steps.upstream-version.outputs.upstream-version }}
+        body: This is a stub
+        files: helm-docs-${{ steps.upstream-version.outputs.upstream-version-pep440 }}-deps.tar.gz
